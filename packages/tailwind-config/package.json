@@ -1,0 +1,17 @@
+{
+  "name": "@repo/tailwind-config",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Konfigurasi Tailwind bersama dengan tema otomotif industrial Ikodio",
+  "main": "./tailwind.preset.js",
+  "exports": {
+    ".": "./tailwind.preset.js",
+    "./postcss": "./postcss.config.js",
+    "./globals.css": "./globals.css"
+  },
+  "files": [
+    "tailwind.preset.js",
+    "postcss.config.js",
+    "globals.css"
+  ]
+}

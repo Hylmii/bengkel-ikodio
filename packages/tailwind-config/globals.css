@@ -1,0 +1,38 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Variabel CSS untuk light/dark mode.
+   Dipakai bersama shadcn/ui dengan tema otomotif industrial Ikodio. */
+@layer base {
+  :root {
+    --background: #faf7f2;
+    --foreground: #111827;
+    --primary: #d97706;
+    --primary-foreground: #faf7f2;
+    --accent: #facc15;
+    --accent-foreground: #111827;
+    --border: #1f2937;
+  }
+
+  .dark {
+    --background: #111827;
+    --foreground: #faf7f2;
+    --primary: #d97706;
+    --primary-foreground: #111827;
+    --accent: #facc15;
+    --accent-foreground: #111827;
+    --border: #374151;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: "Bebas Neue", "Oswald", system-ui, sans-serif;
+    letter-spacing: 0.02em;
+  }
+}

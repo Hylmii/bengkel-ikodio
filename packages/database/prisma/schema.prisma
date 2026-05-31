@@ -1,0 +1,564 @@
+// Schema database Ikodio Bengkel.
+// Menggunakan PostgreSQL dengan ekstensi PostGIS untuk query spasial
+// (mencari sparepart / bengkel terdekat berdasarkan koordinat pengguna).
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis]
+}
+
+// ---------- PENGGUNA & AUTENTIKASI ----------
+
+enum PeranPengguna {
+  PELANGGAN
+  PEMILIK_BENGKEL
+  MEKANIK
+  ADMIN
+}
+
+model Pengguna {
+  id                 String        @id @default(cuid())
+  email              String        @unique
+  nomorHp            String?       @unique
+  namaLengkap        String
+  kataSandiHash      String
+  peran              PeranPengguna @default(PELANGGAN)
+  fotoProfil         String?
+  emailTerverifikasi Boolean       @default(false)
+  statusAktif        Boolean       @default(true)
+  alasanNonaktif     String?
+  dibuatPada         DateTime      @default(now())
+  diperbaruiPada     DateTime      @updatedAt
+
+  kendaraan     Kendaraan[]
+  bengkel       Bengkel[]        @relation("PemilikBengkel")
+  booking       Booking[]
+  ulasan        Ulasan[]
+  mekanik       Mekanik?
+  lokasi        Lokasi[]
+  notifikasi    Notifikasi[]
+  chatPelanggan ChatKonsultasi[] @relation("ChatPelanggan")
+  pesanChat     PesanChat[]      @relation("PengirimPesan")
+  laporanUlasan LaporanUlasan[]  @relation("PelaporUlasan")
+  auditLog      AuditLog[]
+
+  @@index([email])
+  @@index([nomorHp])
+}
+
+// ---------- KENDARAAN PENGGUNA (Garasi Digital) ----------
+
+enum JenisKendaraan {
+  MOTOR
+  MOBIL
+  TRUK
+  ALAT_BERAT
+}
+
+model Kendaraan {
+  id                      String         @id @default(cuid())
+  penggunaId              String
+  pengguna                Pengguna       @relation(fields: [penggunaId], references: [id], onDelete: Cascade)
+  jenis                   JenisKendaraan
+  merk                    String
+  model                   String
+  tahun                   Int
+  platNomor               String         @unique
+  nomorRangka             String?
+  nomorMesin              String?
+  warnaKendaraan          String?
+  // Data servis berkala untuk pengingat otomatis.
+  kmTerakhir              Int?
+  tanggalServisTerakhir   DateTime?
+  intervalServisBulan     Int?           @default(6)
+  tanggalServisBerikutnya DateTime?
+  pengingatTerkirim       Boolean        @default(false)
+  dibuatPada              DateTime       @default(now())
+  diperbaruiPada          DateTime       @updatedAt
+
+  booking Booking[]
+  chat    ChatKonsultasi[]
+
+  @@index([penggunaId])
+}
+
+// ---------- BENGKEL ----------
+
+enum SpesialisasiBengkel {
+  MOTOR
+  MOBIL
+  TRUK
+  ALAT_BERAT
+  UMUM
+}
+
+enum SertifikasiBengkel {
+  RESMI_ATPM
+  UMUM
+  SPESIALIS
+}
+
+enum StatusBengkel {
+  MENUNGGU_VERIFIKASI
+  AKTIF
+  DITANGGUHKAN
+  DITOLAK
+}
+
+model Bengkel {
+  id             String              @id @default(cuid())
+  pemilikId      String
+  pemilik        Pengguna            @relation("PemilikBengkel", fields: [pemilikId], references: [id])
+  nama           String
+  deskripsi      String?
+  alamatLengkap  String
+  provinsi       String
+  kota           String
+  kecamatan      String?
+  kodePos        String?
+  // Koordinat disimpan sebagai kolom geography(Point, 4326) via PostGIS.
+  // Prisma tidak punya native type untuk PostGIS, jadi kita tambahkan via migrasi SQL.
+  lintang        Float
+  bujur          Float
+  nomorTelepon   String
+  jamOperasional Json // { senin: { buka, tutup }, ... }
+  spesialisasi   SpesialisasiBengkel
+  sertifikasi    SertifikasiBengkel  @default(UMUM)
+  status         StatusBengkel       @default(MENUNGGU_VERIFIKASI)
+  foto           String[]            @default([])
+  ratingRataRata Float               @default(0)
+  jumlahUlasan   Int                 @default(0)
+  dibuatPada     DateTime            @default(now())
+  diperbaruiPada DateTime            @updatedAt
+
+  sparepart Sparepart[]
+  layanan   LayananBengkel[]
+  booking   Booking[]
+  ulasan    Ulasan[]
+  mekanik   Mekanik[]
+  chat      ChatKonsultasi[]
+
+  @@index([provinsi, kota])
+  @@index([status])
+}
+
+// ---------- SPAREPART ----------
+
+enum KeaslianPart {
+  ORIGINAL
+  OEM
+  AFTERMARKET
+}
+
+enum StatusStok {
+  TERSEDIA
+  PRE_ORDER
+  HABIS
+}
+
+model Sparepart {
+  id             String        @id @default(cuid())
+  bengkelId      String
+  bengkel        Bengkel       @relation(fields: [bengkelId], references: [id], onDelete: Cascade)
+  kategoriId     String?
+  kategori       KategoriPart? @relation(fields: [kategoriId], references: [id])
+  nama           String
+  nomorPart      String // Part number resmi ATPM
+  deskripsi      String?
+  merkKendaraan  String[]      @default([])
+  modelKendaraan String[]      @default([])
+  tahunMulai     Int?
+  tahunSampai    Int?
+  jenisMesin     String?
+  harga          Decimal       @db.Decimal(12, 2)
+  stok           Int           @default(0)
+  statusStok     StatusStok    @default(TERSEDIA)
+  keaslian       KeaslianPart  @default(AFTERMARKET)
+  lokasiRak      String?
+  foto           String[]      @default([])
+  barcode        String?       @unique
+  dibuatPada     DateTime      @default(now())
+  diperbaruiPada DateTime      @updatedAt
+
+  servisItems ServisItem[]
+
+  @@index([bengkelId])
+  @@index([nomorPart])
+  @@index([nama])
+  @@index([kategoriId])
+}
+
+// ---------- LAYANAN ----------
+
+model LayananBengkel {
+  id             String   @id @default(cuid())
+  bengkelId      String
+  bengkel        Bengkel  @relation(fields: [bengkelId], references: [id], onDelete: Cascade)
+  namaLayanan    String
+  deskripsi      String?
+  hargaMinimum   Decimal  @db.Decimal(12, 2)
+  hargaMaksimum  Decimal? @db.Decimal(12, 2)
+  estimasiMenit  Int // estimasi durasi pengerjaan
+  kategori       String // servis_berkala, body_repair, kelistrikan, ac, ban
+  dibuatPada     DateTime @default(now())
+  diperbaruiPada DateTime @updatedAt
+
+  booking Booking[]
+
+  @@index([bengkelId])
+}
+
+// ---------- BOOKING & TRACKING SERVIS ----------
+
+enum StatusBooking {
+  MENUNGGU_KONFIRMASI
+  DITERIMA
+  DIAGNOSA
+  PENGERJAAN
+  QUALITY_CHECK
+  SELESAI
+  DIBATALKAN
+}
+
+model Booking {
+  id             String          @id @default(cuid())
+  penggunaId     String
+  pengguna       Pengguna        @relation(fields: [penggunaId], references: [id])
+  bengkelId      String
+  bengkel        Bengkel         @relation(fields: [bengkelId], references: [id])
+  kendaraanId    String
+  kendaraan      Kendaraan       @relation(fields: [kendaraanId], references: [id])
+  layananId      String?
+  layanan        LayananBengkel? @relation(fields: [layananId], references: [id])
+  mekanikId      String?
+  mekanik        Mekanik?        @relation(fields: [mekanikId], references: [id])
+  lokasiId       String?
+  // Lokasi servis on-site (panggilan ke alamat pelanggan). NULL bila pengerjaan
+  // dilakukan di lokasi bengkel.
+  lokasi         Lokasi?         @relation(fields: [lokasiId], references: [id])
+  jadwalServis   DateTime
+  status         StatusBooking   @default(MENUNGGU_KONFIRMASI)
+  keluhan        String?
+  estimasiBiaya  Decimal?        @db.Decimal(12, 2)
+  totalBiaya     Decimal?        @db.Decimal(12, 2)
+  catatanMekanik String?
+  fotoProgress   String[]        @default([])
+  dibuatPada     DateTime        @default(now())
+  diperbaruiPada DateTime        @updatedAt
+
+  servisItems ServisItem[]
+  transaksi   Transaksi?
+
+  @@index([penggunaId])
+  @@index([bengkelId])
+  @@index([status])
+  @@index([mekanikId])
+  @@index([jadwalServis])
+}
+
+// ---------- ULASAN ----------
+
+model Ulasan {
+  id          String    @id @default(cuid())
+  penggunaId  String
+  pengguna    Pengguna  @relation(fields: [penggunaId], references: [id])
+  bengkelId   String
+  bengkel     Bengkel   @relation(fields: [bengkelId], references: [id], onDelete: Cascade)
+  rating      Int // 1-5
+  komentar    String?
+  fotoBukti   String[]  @default([])
+  // Balasan dari pemilik bengkel atas ulasan ini. Hanya satu balasan per ulasan.
+  balasan     String?
+  balasanPada DateTime?
+  dibuatPada  DateTime  @default(now())
+
+  laporan LaporanUlasan[]
+
+  @@unique([penggunaId, bengkelId])
+  @@index([bengkelId])
+}
+
+// ---------- LAPORAN ULASAN ----------
+
+enum StatusLaporanUlasan {
+  MENUNGGU
+  DITINJAU
+  DITOLAK
+  DITINDAK
+}
+
+model LaporanUlasan {
+  id             String              @id @default(cuid())
+  ulasanId       String
+  ulasan         Ulasan              @relation(fields: [ulasanId], references: [id], onDelete: Cascade)
+  pelaporId      String
+  pelapor        Pengguna            @relation("PelaporUlasan", fields: [pelaporId], references: [id])
+  alasan         String
+  status         StatusLaporanUlasan @default(MENUNGGU)
+  catatanAdmin   String?
+  dibuatPada     DateTime            @default(now())
+  diperbaruiPada DateTime            @updatedAt
+
+  @@unique([ulasanId, pelaporId])
+  @@index([status])
+}
+
+// ---------- MEKANIK ----------
+
+model Mekanik {
+  id              String                @id @default(cuid())
+  bengkelId       String
+  bengkel         Bengkel               @relation(fields: [bengkelId], references: [id], onDelete: Cascade)
+  // Opsional: jika mekanik juga punya akun login (peran MEKANIK) maka
+  // di-link ke Pengguna untuk autentikasi. Tetap unique karena 1 akun
+  // hanya bisa terhubung ke satu profil mekanik.
+  penggunaId      String?               @unique
+  pengguna        Pengguna?             @relation(fields: [penggunaId], references: [id])
+  namaLengkap     String
+  nomorTelepon    String?
+  foto            String?
+  spesialisasi    SpesialisasiBengkel[] @default([])
+  sertifikat      String[]              @default([])
+  pengalamanTahun Int                   @default(0)
+  statusAktif     Boolean               @default(true)
+  ratingRataRata  Float                 @default(0)
+  jumlahUlasan    Int                   @default(0)
+  dibuatPada      DateTime              @default(now())
+  diperbaruiPada  DateTime              @updatedAt
+
+  booking Booking[]
+  chat    ChatKonsultasi[]
+
+  @@index([bengkelId])
+  @@index([statusAktif])
+}
+
+// ---------- KATEGORI SPAREPART ----------
+
+model KategoriPart {
+  id       String         @id @default(cuid())
+  nama     String         @unique
+  slug     String         @unique
+  ikon     String?
+  // Self-relation untuk struktur hierarki (mis. Mesin > Filter > Filter Oli).
+  parentId String?
+  parent   KategoriPart?  @relation("HirarkiKategori", fields: [parentId], references: [id])
+  anak     KategoriPart[] @relation("HirarkiKategori")
+  urutan   Int            @default(0)
+
+  sparepart Sparepart[]
+
+  @@index([parentId])
+}
+
+// ---------- SERVIS ITEM (Detail Pekerjaan Per Booking) ----------
+
+enum JenisServisItem {
+  JASA
+  SPAREPART
+}
+
+model ServisItem {
+  id          String          @id @default(cuid())
+  bookingId   String
+  booking     Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  jenis       JenisServisItem
+  // Untuk JASA, namaItem berisi nama pekerjaan; untuk SPAREPART, dapat diisi
+  // duplikat nama sparepart agar tetap terbaca di invoice walau parts dihapus.
+  namaItem    String
+  sparepartId String?
+  sparepart   Sparepart?      @relation(fields: [sparepartId], references: [id])
+  kuantitas   Int             @default(1)
+  hargaSatuan Decimal         @db.Decimal(12, 2)
+  subtotal    Decimal         @db.Decimal(12, 2)
+  catatan     String?
+  dibuatPada  DateTime        @default(now())
+
+  @@index([bookingId])
+  @@index([sparepartId])
+}
+
+// ---------- TRANSAKSI (Pembayaran) ----------
+
+enum MetodePembayaran {
+  TUNAI
+  TRANSFER_BANK
+  QRIS
+  VA_BCA
+  VA_MANDIRI
+  VA_BNI
+  VA_BRI
+  EWALLET_GOPAY
+  EWALLET_OVO
+  EWALLET_DANA
+  EWALLET_SHOPEEPAY
+  KARTU_KREDIT
+}
+
+enum StatusPembayaran {
+  MENUNGGU
+  DIBAYAR
+  KEDALUWARSA
+  DIBATALKAN
+  REFUND
+}
+
+model Transaksi {
+  id              String           @id @default(cuid())
+  bookingId       String           @unique
+  booking         Booking          @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  nomorInvoice    String           @unique
+  metode          MetodePembayaran
+  status          StatusPembayaran @default(MENUNGGU)
+  totalTagihan    Decimal          @db.Decimal(12, 2)
+  totalDibayar    Decimal          @default(0) @db.Decimal(12, 2)
+  // Kode referensi dari payment gateway (mis. Midtrans order_id, Xendit invoice_id).
+  kodeReferensi   String?          @unique
+  tanggalBayar    DateTime?
+  kedaluwarsaPada DateTime?
+  dibuatPada      DateTime         @default(now())
+  diperbaruiPada  DateTime         @updatedAt
+
+  @@index([status])
+  @@index([nomorInvoice])
+}
+
+// ---------- LOKASI ----------
+
+// Model lokasi untuk multi-alamat pengguna (rumah, kantor) maupun titik
+// servis on-site. Koordinat lintang/bujur diduplikasi ke kolom geography
+// `titik` (geography(Point, 4326)) via migrasi SQL untuk query spasial.
+model Lokasi {
+  id             String   @id @default(cuid())
+  penggunaId     String
+  pengguna       Pengguna @relation(fields: [penggunaId], references: [id], onDelete: Cascade)
+  label          String // mis. "Rumah", "Kantor", "Workshop Cikarang"
+  alamatLengkap  String
+  provinsi       String?
+  kota           String?
+  kecamatan      String?
+  kodePos        String?
+  lintang        Float
+  bujur          Float
+  catatan        String?
+  isUtama        Boolean  @default(false)
+  dibuatPada     DateTime @default(now())
+  diperbaruiPada DateTime @updatedAt
+
+  bookingOnSite Booking[]
+
+  @@index([penggunaId])
+  @@index([provinsi, kota])
+}
+
+// ---------- NOTIFIKASI ----------
+
+enum JenisNotifikasi {
+  BOOKING
+  PEMBAYARAN
+  ULASAN
+  PROMO
+  SISTEM
+  CHAT
+}
+
+model Notifikasi {
+  id          String          @id @default(cuid())
+  penggunaId  String
+  pengguna    Pengguna        @relation(fields: [penggunaId], references: [id], onDelete: Cascade)
+  jenis       JenisNotifikasi
+  judul       String
+  isi         String
+  // Tautan internal aplikasi (mis. "/akun/booking/abc123") untuk aksi lanjutan.
+  link        String?
+  sudahDibaca Boolean         @default(false)
+  dibuatPada  DateTime        @default(now())
+
+  @@index([penggunaId, sudahDibaca])
+  @@index([dibuatPada])
+}
+
+// ---------- CHAT KONSULTASI ----------
+
+enum StatusChat {
+  AKTIF
+  SELESAI
+  DIARSIPKAN
+}
+
+model ChatKonsultasi {
+  id             String     @id @default(cuid())
+  pelangganId    String
+  pelanggan      Pengguna   @relation("ChatPelanggan", fields: [pelangganId], references: [id])
+  bengkelId      String
+  bengkel        Bengkel    @relation(fields: [bengkelId], references: [id], onDelete: Cascade)
+  // Jika sesi konsultasi ditugaskan ke mekanik tertentu. NULL berarti masih
+  // dipegang oleh pihak frontdesk bengkel.
+  mekanikId      String?
+  mekanik        Mekanik?   @relation(fields: [mekanikId], references: [id])
+  kendaraanId    String?
+  kendaraan      Kendaraan? @relation(fields: [kendaraanId], references: [id])
+  judulSingkat   String?
+  status         StatusChat @default(AKTIF)
+  dibuatPada     DateTime   @default(now())
+  diperbaruiPada DateTime   @updatedAt
+
+  pesan PesanChat[]
+
+  @@index([pelangganId])
+  @@index([bengkelId])
+  @@index([status])
+}
+
+model PesanChat {
+  id         String         @id @default(cuid())
+  chatId     String
+  chat       ChatKonsultasi @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  pengirimId String
+  pengirim   Pengguna       @relation("PengirimPesan", fields: [pengirimId], references: [id])
+  isi        String
+  lampiran   String[]       @default([])
+  dibacaPada DateTime?
+  dibuatPada DateTime       @default(now())
+
+  @@index([chatId, dibuatPada])
+}
+
+// ---------- AUDIT LOG ----------
+
+enum AksiAudit {
+  PENGGUNA_TANGGUHKAN
+  PENGGUNA_AKTIFKAN
+  PENGGUNA_UBAH_PERAN
+  ULASAN_TINDAK
+  BENGKEL_VERIFIKASI
+  BENGKEL_TOLAK
+  TRANSAKSI_REFUND
+  TRANSAKSI_BATAL
+  LAINNYA
+}
+
+model AuditLog {
+  id           String    @id @default(cuid())
+  aktorId      String?
+  aktor        Pengguna? @relation(fields: [aktorId], references: [id], onDelete: SetNull)
+  aksi         AksiAudit
+  entitas      String
+  entitasId    String?
+  ringkasan    String
+  payloadLama  Json?
+  payloadBaru  Json?
+  alamatIp     String?
+  agenPengguna String?
+  dibuatPada   DateTime  @default(now())
+
+  @@index([aksi, dibuatPada])
+  @@index([entitas, entitasId])
+  @@index([aktorId])
+}

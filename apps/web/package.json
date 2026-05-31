@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "private": true,
+  "description": "Aplikasi pelanggan Ikodio Bengkel - pencarian sparepart, booking servis, garasi digital",
   "scripts": {
     "dev": "next dev --port 3000",
     "build": "next build",
@@ -12,17 +13,37 @@
   },
   "dependencies": {
     "@repo/ui": "*",
+    "@repo/types": "*",
+    "@repo/utils": "*",
+    "@repo/database": "*",
+    "@hookform/resolvers": "^3.10.0",
+    "@tanstack/react-query": "^5.62.7",
+    "clsx": "^2.1.1",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^0.469.0",
     "next": "16.2.0",
+    "next-auth": "^5.0.0-beta.25",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "react-hook-form": "^7.54.2",
+    "react-leaflet": "^5.0.0",
+    "sonner": "^1.7.1",
+    "tailwind-merge": "^2.6.0",
+    "zod": "^3.24.1",
+    "zustand": "^5.0.2"
   },
   "devDependencies": {
     "@repo/eslint-config": "*",
     "@repo/typescript-config": "*",
+    "@repo/tailwind-config": "*",
+    "@types/leaflet": "^1.9.15",
     "@types/node": "^22.15.3",
     "@types/react": "19.2.2",
     "@types/react-dom": "19.2.2",
+    "autoprefixer": "^10.4.20",
     "eslint": "^9.39.1",
+    "postcss": "^8.5.1",
+    "tailwindcss": "^3.4.17",
     "typescript": "5.9.2"
   }
 }

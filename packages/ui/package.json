@@ -2,7 +2,20 @@
   "name": "@repo/ui",
   "version": "0.0.0",
   "private": true,
+  "description": "Komponen UI bersama bergaya otomotif industrial Ikodio",
   "exports": {
+    "./utils": "./src/utils.ts",
+    "./button": "./src/button.tsx",
+    "./card": "./src/card.tsx",
+    "./input": "./src/input.tsx",
+    "./input-berlabel": "./src/input-berlabel.tsx",
+    "./badge": "./src/badge.tsx",
+    "./skeleton": "./src/skeleton.tsx",
+    "./tampilan-harga": "./src/tampilan-harga.tsx",
+    "./dialog": "./src/dialog.tsx",
+    "./drawer": "./src/drawer.tsx",
+    "./tabs": "./src/tabs.tsx",
+    "./toast": "./src/toast.tsx",
     "./*": "./src/*.tsx"
   },
   "scripts": {
@@ -20,7 +33,12 @@
     "typescript": "5.9.2"
   },
   "dependencies": {
+    "@repo/utils": "*",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.469.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "tailwind-merge": "^2.6.0"
   }
 }
